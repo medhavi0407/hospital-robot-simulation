@@ -76,19 +76,19 @@ Python · Flask · Pygame · Three.js · Babylon.js · BFS · Auction Algorithm 
 
 \## 📁 Project Structure
 
-hospital_flask/
-├── app.py              # Flask routes and server
-├── sim_engine.py       # Background simulation thread
-├── auction.py          # Auction-based task allocation
-├── nlp_parser.py       # Rule-based NLP parser
-├── pathfinding.py      # BFS pathfinder
-├── hospital_map.py     # Hospital grid and room layout
-├── task.py             # Task dataclass and priorities
-├── robot.py            # Robot agent (Flask stub)
-└── templates/
-├── index.html      # 2D browser dashboard
-├── view3d.html     # Three.js 3D view
-└── viewbjs.html    # Babylon.js sci-fi 3D view
+    hospital_flask/
+    ├── app.py               Flask routes and server
+    ├── sim_engine.py        Background simulation thread
+    ├── auction.py           Auction-based task allocation
+    ├── nlp_parser.py        Rule-based NLP parser
+    ├── pathfinding.py       BFS pathfinder
+    ├── hospital_map.py      Hospital grid and room layout
+    ├── task.py              Task dataclass and priorities
+    ├── robot.py             Robot agent (Flask stub)
+    └── templates/
+        ├── index.html       2D browser dashboard
+        ├── view3d.html      Three.js 3D view
+        └── viewbjs.html     Babylon.js sci-fi 3D view
 
 ## 👨‍💻 Developed By Medhavi Saxena
 B.Tech CSE — Jaypee Institute of Information Technology, Noida 
