@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Hospital Analytics Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  background:#0b0f1a;
+  color:#00ffcc;
+  font-family:Segoe UI;
+  margin:0;
+}
+
+h1 {
+  text-align:center;
+  padding:15px;
+}
+
+.grid {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:20px;
+  padding:20px;
+}
+
+.card {
+  background:#12182a;
+  padding:15px;
+  border-radius:10px;
+  box-shadow:0 0 15px #00ffcc33;
+}
+
+canvas {
+  width:100% !important;
+}
+</style>
+</head>
+
+<body>
+
+<h1>📊 Hospital Robot Analytics</h1>
+
+<div class="grid">
+
+<div class="card">
+  <h3>Task Distribution</h3>
+  <canvas id="taskChart"></canvas>
+</div>
+
+<div class="card">
+  <h3>Robot Status</h3>
+  <canvas id="robotChart"></canvas>
+</div>
+
+<div class="card">
+  <h3>Efficiency %</h3>
+  <canvas id="effChart"></canvas>
+</div>
+
+</div>
+
+<script>
+let taskChart, robotChart, effChart;
+
+function createCharts(data){
+
+  taskChart = new Chart(document.getElementById("taskChart"), {
+    type: 'doughnut',
+    data: {
+      labels: ['Completed','Pending'],
+      datasets: [{
+        data: [data.completed, data.pending]
+      }]
+    }
+  });
+
+  robotChart = new Chart(document.getElementById("robotChart"), {
+    type: 'pie',
+    data: {
+      labels: ['Active','Idle'],
+      datasets: [{
+        data: [data.active_robots, data.idle_robots]
+      }]
+    }
+  });
+
+  effChart = new Chart(document.getElementById("effChart"), {
+    type: 'bar',
+    data: {
+      labels: ['Efficiency'],
+      datasets: [{
+        data: [data.efficiency]
+      }]
+    },
+    options: {
+      scales: {
+        y: { min: 0, max: 100 }
+      }
+    }
+  });
+
+}
+
+async function update(){
+  const res = await fetch('/api/metrics');
+  const data = await res.json();
+
+  if(!taskChart){
+    createCharts(data);
+  } else {
+    taskChart.data.datasets[0].data = [data.completed, data.pending];
+    robotChart.data.datasets[0].data = [data.active_robots, data.idle_robots];
+    effChart.data.datasets[0].data = [data.efficiency];
+
+    taskChart.update();
+    robotChart.update();
+    effChart.update();
+  }
+}
+
+setInterval(update, 1000);
+update();
+</script>
+
+</body>
+</html>

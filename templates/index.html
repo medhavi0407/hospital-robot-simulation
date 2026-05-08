@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hospital Robot Simulation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f1117;
+    color: #dde2f0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Top bar ── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 20px;
+    background: #1a1e2e;
+    border-bottom: 1px solid #2a3050;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #a0b4ff;
+    letter-spacing: .5px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .badge-running { background:#1a4a2e; color:#4ade80; }
+  .badge-paused  { background:#4a3010; color:#fbbf24; }
+
+  #stats-bar {
+    margin-left: auto;
+    display: flex;
+    gap: 20px;
+    font-size: 12px;
+    color: #7080a0;
+  }
+  #stats-bar span b { color: #a0b4ff; }
+
+  /* ── Main layout ── */
+  main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Left panel ── */
+  #left-panel {
+    width: 280px;
+    min-width: 260px;
+    background: #141824;
+    border-right: 1px solid #222840;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  .panel-section {
+    padding: 14px 16px;
+    border-bottom: 1px solid #1e2540;
+  }
+  .panel-section h3 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #5060a0;
+    margin-bottom: 10px;
+  }
+
+  /* NLP input */
+  #task-form { display: flex; flex-direction: column; gap: 8px; }
+  #task-input {
+    width: 100%;
+    padding: 9px 12px;
+    background: #0d1020;
+    border: 1px solid #2a3560;
+    border-radius: 6px;
+    color: #c8d4ff;
+    font-size: 13px;
+    outline: none;
+    transition: border .2s;
+  }
+  #task-input:focus { border-color: #4466cc; }
+  #task-input::placeholder { color: #3a4570; }
+
+  .btn {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: #3355cc; color: #fff; }
+  .btn-primary:hover { background: #4466dd; }
+  .btn-success { background: #1a6640; color: #fff; }
+  .btn-success:hover { background: #226650; }
+  .btn-warn   { background: #7a2020; color: #fff; }
+  .btn-warn:hover { background: #8a3030; }
+  .btn-outline { background: transparent; border: 1px solid #3a4570; color: #8090c0; }
+  .btn-outline:hover { background: #1e2540; }
+  .btn-download { background: #1a3a6a; color: #80aaff; border: 1px solid #2a4a8a; }
+  .btn-download:hover { background: #224488; }
+
+  #feedback {
+    font-size: 12px;
+    min-height: 16px;
+    padding: 2px 0;
+  }
+  .fb-ok  { color: #4ade80; }
+  .fb-err { color: #f87171; }
+  .fb-hint { color: #5060a0; }
+
+  /* Quick actions */
+  .quick-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* Robot list */
+  .robot-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #1a2040;
+    font-size: 12px;
+  }
+  .robot-item:last-child { border-bottom: none; }
+  .robot-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .robot-info { flex: 1; }
+  .robot-name { font-weight: 700; color: #c0ccee; }
+  .robot-status { color: #5a6890; font-size: 11px; }
+  .status-idle     { color: #4a5a80; }
+  .status-pickup   { color: #fbbf24; }
+  .status-dropoff  { color: #60d0a0; }
+
+  /* Pending tasks */
+  .task-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid #1a2040;
+    font-size: 12px;
+  }
+  .task-item:last-child { border-bottom: none; }
+  .priority-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+  .task-text { color: #8090b8; line-height: 1.4; }
+  .task-text b { color: #b0c0e0; }
+
+  /* Log */
+  #log-list {
+    font-size: 11px;
+    line-height: 1.7;
+    color: #5a6890;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  #log-list .log-done   { color: #4ade80; }
+  #log-list .log-assign { color: #93c5fd; }
+  #log-list .log-nlp    { color: #c4b5fd; }
+  #log-list .log-stat   { color: #fbbf24; }
+
+  /* ── Canvas area ── */
+  #canvas-wrap {
+    flex: 1;
+    overflow: hidden;
+    background: #0c0f1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    position: relative;
+  }
+  canvas {
+    border: 1px solid #1e2540;
+    border-radius: 6px;
+    display: block;
+    /* width/height set by JS to fill available space */
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  /* ── Right panel ── */
+  #right-panel {
+    width: 220px;
+    min-width: 200px;
+    background: #141824;
+    border-left: 1px solid #222840;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+
+  /* Completed table */
+  .completed-item {
+    font-size: 11px;
+    padding: 5px 0;
+    border-bottom: 1px solid #1a2040;
+    color: #6070a0;
+    line-height: 1.4;
+  }
+  .completed-item:last-child { border-bottom: none; }
+  .completed-item .task-id { color: #4ade80; font-weight: 700; }
+  .completed-item .dur { color: #a0b0d0; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a3560; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <h1>🏥 Hospital Robot Simulation</h1>
+  <span class="badge badge-running" id="status-badge">RUNNING</span>
+  <div id="stats-bar">
+    <span>Tasks Submitted: <b id="stat-total">0</b></span>
+    <span>Completed: <b id="stat-done">0</b></span>
+    <span>Pending: <b id="stat-pending">0</b></span>
+  </div>
+  <button class="btn btn-outline" onclick="togglePause()" id="pause-btn">⏸ Pause</button>
+</header>
+
+<!-- ── Main ── -->
+<main>
+
+  <!-- Left panel -->
+  <div id="left-panel">
+
+    <div class="panel-section">
+      <h3>Type a Task (NLP)</h3>
+      <div id="task-form">
+        <input id="task-input" type="text" maxlength="100"
+               placeholder="e.g. send blood from ICU to lab urgently"
+               onkeydown="if(event.key==='Enter') submitTask()">
+        <button class="btn btn-primary" onclick="submitTask()">Submit Task</button>
+        <div id="feedback" class="fb-hint">Type a task above and press Submit or Enter</div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>Quick Actions</h3>
+      <div class="quick-btns">
+        <button class="btn btn-warn"    onclick="submitRaw('send blood from ICU to lab stat')">🚨 STAT Blood</button>
+        <button class="btn btn-success" onclick="submitRaw('deliver medicine from pharmacy to ward a urgently')">💊 Meds</button>
+        <button class="btn btn-outline" onclick="submitRaw('transport waste from ward b to morgue')">🗑 Waste</button>
+        <button class="btn btn-outline" onclick="submitRaw('take xray results from radiology to surgery')">🩻 X-Ray</button>
+        <button class="btn btn-download" onclick="downloadLog()">⬇ Download Log (CSV)</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>Robots</h3>
+      <div id="robot-list"></div>
+    </div>
+
+    <div class="panel-section" style="flex:1">
+      <h3>Event Log</h3>
+      <div id="log-list"></div>
+    </div>
+
+  </div>
+
+  <!-- Map canvas -->
+  <div id="canvas-wrap">
+    <canvas id="sim-canvas"></canvas>
+  </div>
+
+  <!-- Right panel -->
+  <div id="right-panel">
+    <div class="panel-section">
+      <h3>Pending Tasks (<span id="pending-count">0</span>)</h3>
+      <div id="pending-list"></div>
+    </div>
+    <div class="panel-section" style="flex:1">
+      <h3>Completed (<span id="completed-count">0</span>)</h3>
+      <div id="completed-list"></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ── Canvas setup ──────────────────────────────────────────────────────────────
+const canvas = document.getElementById('sim-canvas');
+const ctx    = canvas.getContext('2d');
+let mapData  = null;
+let scale    = 1.0;
+
+function fitCanvas() {
+  if (!mapData) return;
+  const wrap = document.getElementById('canvas-wrap');
+  const availW = wrap.clientWidth  - 24;
+  const availH = wrap.clientHeight - 24;
+  const scaleW = availW / mapData.width;
+  const scaleH = availH / mapData.height;
+  scale = Math.min(scaleW, scaleH, 1.0);   // never upscale
+  canvas.style.width  = Math.floor(mapData.width  * scale) + 'px';
+  canvas.style.height = Math.floor(mapData.height * scale) + 'px';
+}
+window.addEventListener('resize', fitCanvas);
+
+// ── State poll ────────────────────────────────────────────────────────────────
+let completedHistory = [];   // keep last 30
+
+async function poll() {
+  try {
+    const res   = await fetch('/api/state');
+    const state = await res.json();
+    updateUI(state);
+    draw(state);
+  } catch(e) {}
+}
+
+setInterval(poll, 100);
+poll();
+
+// ── UI update ─────────────────────────────────────────────────────────────────
+function updateUI(state) {
+  // header stats
+  document.getElementById('stat-total').textContent   = state.total;
+  document.getElementById('stat-done').textContent    = state.completed;
+  document.getElementById('stat-pending').textContent = state.pending.length;
+  document.getElementById('pending-count').textContent   = state.pending.length;
+  document.getElementById('completed-count').textContent = state.completed;
+
+  // pause badge
+  const badge = document.getElementById('status-badge');
+  const pbtn  = document.getElementById('pause-btn');
+  if (state.paused) {
+    badge.textContent = 'PAUSED';
+    badge.className   = 'badge badge-paused';
+    pbtn.textContent  = '▶ Resume';
+  } else {
+    badge.textContent = 'RUNNING';
+    badge.className   = 'badge badge-running';
+    pbtn.textContent  = '⏸ Pause';
+  }
+
+  // robots
+  const rl = document.getElementById('robot-list');
+  rl.innerHTML = state.robots.map(r => {
+    const stClass = r.status === 'idle' ? 'status-idle' :
+                    r.status === 'to_pickup' ? 'status-pickup' : 'status-dropoff';
+    const stLabel = r.status === 'idle' ? 'Idle' :
+                    r.status === 'to_pickup' ? `→ Pickup T${r.task_id}` :
+                    `→ Dropoff T${r.task_id}`;
+    return `<div class="robot-item">
+      <div class="robot-dot" style="background:${r.color}"></div>
+      <div class="robot-info">
+        <div class="robot-name">${r.name}</div>
+        <div class="robot-status ${stClass}">${stLabel}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // pending list (right panel)
+  const pl = document.getElementById('pending-list');
+  pl.innerHTML = state.pending.map(t => `
+    <div class="task-item">
+      <div class="priority-dot" style="background:${t.pcolor}"></div>
+      <div class="task-text">
+        <b>T${t.id}</b> ${t.type}<br>
+        ${t.source} → ${t.dest}<br>
+        <span style="color:${t.pcolor}">${t.priority}</span>
+      </div>
+    </div>`).join('') || '<div style="color:#3a4570;font-size:12px">No pending tasks</div>';
+
+  // log
+  const ll = document.getElementById('log-list');
+  ll.innerHTML = state.log.map(line => {
+    const cls = line.startsWith('✓')    ? 'log-done'   :
+                line.includes('←')      ? 'log-assign' :
+                line.startsWith('[NLP') ? 'log-nlp'    :
+                line.includes('STAT')   ? 'log-stat'   : '';
+    return `<div class="${cls}">${line}</div>`;
+  }).join('');
+
+  // store map data first time
+  if (!mapData) {
+    mapData = state.map;
+    canvas.width  = mapData.width;
+    canvas.height = mapData.height;
+    fitCanvas();
+  }
+}
+
+// ── Canvas draw ───────────────────────────────────────────────────────────────
+function draw(state) {
+  if (!mapData) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // background
+  ctx.fillStyle = '#eef0f6';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // corridors
+  ctx.fillStyle = '#d0d4e0';
+  for (const c of mapData.corridors) {
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+  }
+
+  // rooms
+  for (const room of mapData.rooms) {
+    ctx.fillStyle = room.color;
+    ctx.fillRect(room.x, room.y, room.w, room.h);
+    ctx.strokeStyle = '#3c4660';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(room.x, room.y, room.w, room.h);
+
+    // room name at top-centre
+    ctx.fillStyle = '#1e3060';
+    ctx.font = 'bold 11px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText(room.name, room.x + room.w/2, room.y + 14);
+  }
+
+  // robots: draw paths first
+  for (const robot of state.robots) {
+    if (robot.path && robot.path.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(robot.px, robot.py);
+      for (const [px, py] of robot.path) {
+        ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = robot.color + '55';
+      ctx.lineWidth   = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // robots: draw circles
+  for (const robot of state.robots) {
+    const x = robot.px, y = robot.py, r = 12;
+
+    // glow
+    const grd = ctx.createRadialGradient(x, y, 2, x, y, r + 4);
+    grd.addColorStop(0, robot.color + 'aa');
+    grd.addColorStop(1, robot.color + '00');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // circle body
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = robot.color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+
+    // name inside
+    ctx.fillStyle   = '#fff';
+    ctx.font        = 'bold 10px Segoe UI';
+    ctx.textAlign   = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(robot.name, x, y);
+    ctx.textBaseline = 'alphabetic';
+
+    // task badge below
+    if (robot.task_id) {
+      const tag = `T${robot.task_id}`;
+      ctx.font      = '9px Segoe UI';
+      ctx.fillStyle = '#0f1117cc';
+      const tw = ctx.measureText(tag).width;
+      ctx.fillRect(x - tw/2 - 3, y + r + 2, tw + 6, 12);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(tag, x, y + r + 12);
+    }
+  }
+
+  ctx.textBaseline = 'alphabetic';
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+async function submitTask() {
+  const input = document.getElementById('task-input');
+  const text  = input.value.trim();
+  if (!text) return;
+
+  const res  = await fetch('/api/task', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text})
+  });
+  const data = await res.json();
+  const fb   = document.getElementById('feedback');
+  fb.textContent = data.msg;
+  fb.className   = data.ok ? 'fb-ok' : 'fb-err';
+  if (data.ok) input.value = '';
+  setTimeout(() => { fb.className = 'fb-hint'; }, 4000);
+}
+
+async function submitRaw(text) {
+  const res  = await fetch('/api/task', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text})
+  });
+  const data = await res.json();
+  const fb   = document.getElementById('feedback');
+  fb.textContent = data.msg;
+  fb.className   = data.ok ? 'fb-ok' : 'fb-err';
+  setTimeout(() => { fb.className = 'fb-hint'; }, 4000);
+}
+
+async function togglePause() {
+  await fetch('/api/pause', {method: 'POST'});
+}
+
+function downloadLog() {
+  window.location.href = '/api/download';
+}
+</script>
+</body>
+</html>

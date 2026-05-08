@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hospital Simulation — Babylon.js 3D</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:#080c14; }
+#renderCanvas { width:100%; height:100%; touch-action:none; display:block; }
+
+/* ── HUD ── */
+#hud {
+  position:fixed; top:0; left:0; right:0; z-index:20;
+  display:flex; align-items:center; gap:12px; padding:9px 18px;
+  background:rgba(6,8,18,0.88); backdrop-filter:blur(12px);
+  border-bottom:1px solid #1a2240;
+  pointer-events:none;
+}
+#hud h1 { font-size:15px; font-weight:700; color:#8aaaff; font-family:'Segoe UI',sans-serif; }
+.badge { font-size:11px; padding:2px 9px; border-radius:12px; font-weight:700; letter-spacing:.5px; pointer-events:auto; }
+.badge-run   { background:#0d3320; color:#34d399; border:1px solid #065f46; }
+.badge-pause { background:#3a1f00; color:#fbbf24; border:1px solid #92400e; }
+#hud-stats { margin-left:auto; display:flex; gap:20px; font-size:12px; color:#4a5880; font-family:'Segoe UI',sans-serif; }
+#hud-stats span b { color:#6a8aff; }
+
+/* ── Left panel ── */
+#panel {
+  position:fixed; top:46px; left:0; bottom:0; width:255px; z-index:20;
+  background:rgba(8,10,22,0.94); backdrop-filter:blur(14px);
+  border-right:1px solid #141c38; display:flex; flex-direction:column;
+  font-family:'Segoe UI',sans-serif; overflow:hidden;
+}
+.ps { padding:11px 13px; border-bottom:1px solid #101828; }
+.ps h3 { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:1.2px; color:#2a3870; margin-bottom:8px; }
+#nlp-in {
+  width:100%; padding:8px 10px; background:#05080f; border:1px solid #1e2e58;
+  border-radius:5px; color:#b0c4ff; font-size:12px; outline:none;
+}
+#nlp-in:focus { border-color:#3a5acc; box-shadow:0 0 0 2px rgba(58,90,204,.15); }
+#nlp-in::placeholder { color:#1e2a50; }
+.btn {
+  padding:7px 11px; border:none; border-radius:5px; font-size:12px;
+  font-weight:600; cursor:pointer; transition:all .15s; width:100%; margin-top:5px;
+  font-family:'Segoe UI',sans-serif;
+}
+.btn:active { transform:scale(.97); }
+.btn-blue  { background:#1a3090; color:#c0d0ff; }
+.btn-blue:hover { background:#2240b0; }
+.btn-red   { background:#5a1010; color:#fca5a5; }
+.btn-red:hover { background:#6a1818; }
+.btn-grn   { background:#0a3820; color:#6ee7b7; }
+.btn-grn:hover { background:#0d4828; }
+.btn-gray  { background:#101420; color:#4a5880; border:1px solid #1a2240; }
+.btn-gray:hover { background:#161c2e; }
+.btn-dl    { background:#091828; color:#4a80d0; border:1px solid #102040; }
+.btn-dl:hover { background:#0d2038; }
+.quick-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+#fb { font-size:11px; margin-top:4px; min-height:14px; color:#2a3868; }
+.fb-ok  { color:#34d399 !important; }
+.fb-err { color:#f87171 !important; }
+
+.rrow { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid #0c1020; font-size:11px; }
+.rrow:last-child { border:none; }
+.rdot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.rname { font-weight:700; color:#8090c0; }
+.rst  { font-size:10px; color:#2a3660; }
+.rst.mv { color:#fbbf24; } .rst.dp { color:#34d399; }
+
+#log-wrap { overflow-y:auto; flex:1; padding:10px 13px; }
+.ll { font-size:10px; line-height:1.75; color:#252e50; }
+.ll.ld { color:#34d399; } .ll.la { color:#6090e0; }
+.ll.ln { color:#a78bfa; } .ll.ls { color:#fbbf24; }
+
+#hint {
+  position:fixed; bottom:10px; right:14px; font-size:10px; color:#1e2848;
+  font-family:'Segoe UI',sans-serif; text-align:right; line-height:1.9;
+  pointer-events:none; z-index:20;
+}
+</style>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <h1>🏥 Hospital Robot Simulation — Babylon.js</h1>
+  <span class="badge badge-run" id="hbadge">RUNNING</span>
+  <div id="hud-stats">
+    <span>Submitted: <b id="hs-t">0</b></span>
+    <span>Completed: <b id="hs-d">0</b></span>
+    <span>Pending: <b id="hs-p">0</b></span>
+  </div>
+</div>
+
+<!-- Panel -->
+<div id="panel">
+  <div class="ps">
+    <h3>Type a Task (NLP)</h3>
+    <input id="nlp-in" maxlength="100" placeholder="send blood from ICU to lab urgently"
+           onkeydown="if(event.key==='Enter') submitTask()">
+    <button class="btn btn-blue" onclick="submitTask()">Submit Task</button>
+    <div id="fb">Type a task and press Submit</div>
+  </div>
+  <div class="ps">
+    <h3>Quick Actions</h3>
+    <div class="quick-grid">
+      <button class="btn btn-red"  onclick="quick('send blood from ICU to lab stat')">🚨 STAT Blood</button>
+      <button class="btn btn-grn"  onclick="quick('deliver medicine from pharmacy to ward a urgently')">💊 Meds</button>
+      <button class="btn btn-gray" onclick="quick('transport waste from ward b to morgue')">🗑 Waste</button>
+      <button class="btn btn-gray" onclick="quick('take xray from radiology to surgery')">🩻 X-Ray</button>
+    </div>
+    <button class="btn btn-dl"   onclick="window.open('/api/download')">⬇ Download Log (CSV)</button>
+    <button class="btn btn-gray" onclick="togglePause()" id="pbtn" style="margin-top:5px">⏸ Pause</button>
+  </div>
+  <div class="ps">
+    <h3>Robots</h3>
+    <div id="rlist"></div>
+  </div>
+  <div id="log-wrap">
+    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#1a2248;margin-bottom:5px">Event Log</div>
+    <div id="loglist"></div>
+  </div>
+</div>
+
+<canvas id="renderCanvas"></canvas>
+<div id="hint">Left drag — orbit &nbsp;|&nbsp; Right drag — pan &nbsp;|&nbsp; Scroll — zoom</div>
+
+<!-- Babylon.js core -->
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script src="https://cdn.babylonjs.com/gui/babylon.gui.min.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════
+// SCENE SETUP
+// ═══════════════════════════════════════════════════
+const canvas  = document.getElementById('renderCanvas');
+const engine  = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer:true, stencil:true });
+engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio, 2));
+engine.setHardwareScalingLevel(0.7);
+const scene   = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.03, 0.04, 0.09, 1);
+scene.ambientColor = new BABYLON.Color3(0.1, 0.12, 0.2);
+
+// ── Camera (ArcRotate — built-in orbit) ────────────────────────
+const camera = new BABYLON.ArcRotateCamera("cam",
+  -Math.PI/4, Math.PI/3.2, 38, BABYLON.Vector3.Zero(), scene);
+camera.lowerRadiusLimit  = 8;
+camera.upperRadiusLimit  = 70;
+camera.upperBetaLimit    = Math.PI / 2.1;
+camera.lowerBetaLimit    = 0.15;
+camera.wheelDeltaPercentage = 0.015;
+camera.attachControl(canvas, true);
+// Use right mouse for pan (default in Babylon ArcRotate)
+camera.panningSensibility = 80;
+
+// ── Lighting ──────────────────────────────────────────────────
+const hemi = new BABYLON.HemisphericLight("hemi",
+  new BABYLON.Vector3(0, 1, 0), scene);
+hemi.intensity    = 0.5;
+hemi.diffuse      = new BABYLON.Color3(0.6, 0.65, 0.9);
+hemi.groundColor  = new BABYLON.Color3(0.05, 0.05, 0.1);
+
+const sun = new BABYLON.DirectionalLight("sun",
+  new BABYLON.Vector3(-1.5, -3, -1), scene);
+sun.intensity = 1.6;
+sun.position  = new BABYLON.Vector3(20, 40, 20);
+
+// Shadows
+const shadowGen = new BABYLON.ShadowGenerator(2048, sun);
+shadowGen.useBlurExponentialShadowMap = true;
+shadowGen.blurKernel = 16;
+
+// ── Post-processing pipeline ─────────────────────────────────
+const pipeline = new BABYLON.DefaultRenderingPipeline("pp", true, scene, [camera]);
+pipeline.bloomEnabled      = true;
+pipeline.bloomThreshold    = 0.6;
+pipeline.bloomWeight       = 0.4;
+pipeline.bloomKernel       = 64;
+pipeline.bloomScale        = 0.5;
+pipeline.fxaaEnabled       = true;
+pipeline.imageProcessingEnabled = true;
+pipeline.imageProcessing.contrast   = 1.15;
+pipeline.imageProcessing.exposure   = 1.05;
+pipeline.imageProcessing.toneMappingEnabled = true;
+
+// Ambient occlusion
+const ssao = new BABYLON.SSAO2RenderingPipeline("ssao", scene, { ssaoRatio:0.5, blurRatio:1 });
+ssao.radius       = 3.5;
+ssao.totalStrength = 1.2;
+ssao.base         = 0.1;
+scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("ssao", camera);
+
+// ── Glow layer ────────────────────────────────────────────────
+const glow = new BABYLON.GlowLayer("glow", scene);
+glow.intensity = 0.7;
+
+// ═══════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════
+const SCALE    = 0.05;
+const MAP_W    = 1200, MAP_H = 800;
+const CORR_H   = 0.20;
+const ROOM_H   = 0.10;
+const WALL_H   = 1.7;
+const WALL_T   = 0.10;
+const ROOM_INS = 0.08;   // inset to avoid corridor bleed
+const WALL_BASE = CORR_H + ROOM_H;
+
+const ROBOT_COLORS = [
+  new BABYLON.Color3(0.20, 0.60, 0.86),  // blue
+  new BABYLON.Color3(0.61, 0.35, 0.71),  // purple
+  new BABYLON.Color3(0.15, 0.68, 0.38),  // green
+  new BABYLON.Color3(0.90, 0.49, 0.13),  // orange
+  new BABYLON.Color3(0.91, 0.30, 0.24),  // red
+  new BABYLON.Color3(0.10, 0.74, 0.61),  // teal
+];
+
+const ROOM_DOORS = {
+  "ICU":"bottom","OPD":"top","Pharmacy":"bottom","Ward A":"top",
+  "Lab":"bottom","Radiology":"top","Ward B":"bottom","Morgue":"top",
+  "ER":"bottom","Surgery":"top","Reception":"right"
+};
+
+function px2v(px, py) {
+  return new BABYLON.Vector3(
+    (px - MAP_W/2) * SCALE, 0,
+    (py - MAP_H/2) * SCALE
+  );
+}
+function parseRgb(str) {
+  const m = str.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) return new BABYLON.Color3(0.5,0.5,0.5);
+  return new BABYLON.Color3(+m[1]/255, +m[2]/255, +m[3]/255);
+}
+
+// ═══════════════════════════════════════════════════
+// MAP BUILDING
+// ═══════════════════════════════════════════════════
+let mapBuilt = false;
+
+// Shared materials
+const corrMat = new BABYLON.PBRMaterial("corrMat", scene);
+corrMat.albedoColor  = new BABYLON.Color3(0.12, 0.14, 0.20);
+corrMat.roughness    = 0.85; corrMat.metallic = 0.0;
+
+const wallMat = new BABYLON.PBRMaterial("wallMat", scene);
+wallMat.albedoColor = new BABYLON.Color3(0.14, 0.17, 0.28);
+wallMat.roughness   = 0.9;  wallMat.metallic  = 0.0;
+
+const baseMat = new BABYLON.PBRMaterial("baseMat", scene);
+baseMat.albedoColor = new BABYLON.Color3(0.06, 0.07, 0.11);
+baseMat.roughness   = 0.95; baseMat.metallic  = 0.0;
+
+function buildMap(mapData) {
+  if (mapBuilt) return;
+  mapBuilt = true;
+
+  // Base plate
+  const base = BABYLON.MeshBuilder.CreateBox("base", {
+    width: mapData.width*SCALE+2, height:0.06, depth: mapData.height*SCALE+2
+  }, scene);
+  base.position.y = -0.03;
+  base.material   = baseMat;
+  base.receiveShadows = true;
+
+  // Corridors
+  for (const c of mapData.corridors) {
+    const wp = px2v(c.x + c.w/2, c.y + c.h/2);
+    const mesh = BABYLON.MeshBuilder.CreateBox("corr", {
+      width: c.w*SCALE, height: CORR_H, depth: c.h*SCALE
+    }, scene);
+    mesh.position  = wp.add(new BABYLON.Vector3(0, CORR_H/2, 0));
+    mesh.material  = corrMat;
+    mesh.receiveShadows = true;
+  }
+
+  // Rooms
+  for (const room of mapData.rooms) {
+    const wp  = px2v(room.x + room.w/2, room.y + room.h/2);
+    const col = parseRgb(room.color);
+    const rw  = room.w * SCALE - ROOM_INS*2;
+    const rh  = room.h * SCALE - ROOM_INS*2;
+    const door = ROOM_DOORS[room.name] || "bottom";
+    const doorW = Math.min(rw, rh) * 0.38;
+
+    // PBR room floor
+    const roomMat = new BABYLON.PBRMaterial("rm_"+room.name, scene);
+    roomMat.albedoColor  = col;
+    roomMat.roughness    = 0.75;
+    roomMat.metallic     = 0.0;
+    roomMat.emissiveColor = col.scale(0.06);
+
+    const floor = BABYLON.MeshBuilder.CreateBox("rf_"+room.name, {
+      width: rw, height: ROOM_H, depth: rh
+    }, scene);
+    floor.position  = wp.add(new BABYLON.Vector3(0, CORR_H + ROOM_H/2, 0));
+    floor.material  = roomMat;
+    floor.receiveShadows = true;
+    shadowGen.addShadowCaster(floor);
+
+    // Walls with door gap
+    buildRoomWalls(wp, rw, rh, door, doorW, room.name);
+
+    // Floating label
+    makeLabel(room.name, wp.add(new BABYLON.Vector3(0, WALL_BASE+WALL_H+0.5, 0)));
+  }
+}
+
+function buildRoomWalls(wp, rw, rh, door, doorW, name) {
+  // Helper — create one wall segment
+  function seg(x, y, z, w, h, d) {
+    const m = BABYLON.MeshBuilder.CreateBox("w_"+name+"_"+Math.random(), {
+      width:w, height:h, depth:d
+    }, scene);
+    m.position  = new BABYLON.Vector3(x, y, z);
+    m.material  = wallMat;
+    m.receiveShadows = true;
+    shadowGen.addShadowCaster(m);
+  }
+
+  const wy = WALL_BASE + WALL_H/2;
+  const hh = WALL_H * 0.28;   // door header height
+  const segL = (door === "bottom" || door === "top")
+    ? (rw - doorW) / 2
+    : (rh - doorW) / 2;
+
+  // --- bottom wall (z+) ---
+  if (door === "bottom") {
+    // split left + right + header
+    seg(wp.x - segL/2 - doorW/2, wy, wp.z + rh/2, segL, WALL_H, WALL_T);
+    seg(wp.x + segL/2 + doorW/2, wy, wp.z + rh/2, segL, WALL_H, WALL_T);
+    seg(wp.x, WALL_BASE + WALL_H - hh/2, wp.z + rh/2, doorW, hh, WALL_T);
+  } else {
+    seg(wp.x, wy, wp.z + rh/2, rw, WALL_H, WALL_T);
+  }
+  // --- top wall (z-) ---
+  if (door === "top") {
+    seg(wp.x - segL/2 - doorW/2, wy, wp.z - rh/2, segL, WALL_H, WALL_T);
+    seg(wp.x + segL/2 + doorW/2, wy, wp.z - rh/2, segL, WALL_H, WALL_T);
+    seg(wp.x, WALL_BASE + WALL_H - hh/2, wp.z - rh/2, doorW, hh, WALL_T);
+  } else {
+    seg(wp.x, wy, wp.z - rh/2, rw, WALL_H, WALL_T);
+  }
+  // --- left wall (x-) ---
+  const segLR = (rh - doorW) / 2;
+  if (door === "left") {
+    seg(wp.x - rw/2, wy, wp.z - segLR/2 - doorW/2, WALL_T, WALL_H, segLR);
+    seg(wp.x - rw/2, wy, wp.z + segLR/2 + doorW/2, WALL_T, WALL_H, segLR);
+    seg(wp.x - rw/2, WALL_BASE + WALL_H - hh/2, wp.z, WALL_T, hh, doorW);
+  } else {
+    seg(wp.x - rw/2, wy, wp.z, WALL_T, WALL_H, rh);
+  }
+  // --- right wall (x+) ---
+  if (door === "right") {
+    seg(wp.x + rw/2, wy, wp.z - segLR/2 - doorW/2, WALL_T, WALL_H, segLR);
+    seg(wp.x + rw/2, wy, wp.z + segLR/2 + doorW/2, WALL_T, WALL_H, segLR);
+    seg(wp.x + rw/2, WALL_BASE + WALL_H - hh/2, wp.z, WALL_T, hh, doorW);
+  } else {
+    seg(wp.x + rw/2, wy, wp.z, WALL_T, WALL_H, rh);
+  }
+}
+
+// ── Room labels via Babylon GUI ───────────────────────────────
+const advTex = BABYLON.GUI.AdvancedDynamicTexture.CreateFullscreenUI("UI");
+
+function makeLabel(text, pos3d) {
+  const rect = new BABYLON.GUI.Rectangle();
+  rect.width  = "110px"; rect.height = "26px";
+  rect.cornerRadius = 5;
+  rect.color        = "rgba(80,100,200,0.6)";
+  rect.thickness    = 1;
+  rect.background   = "rgba(8,10,24,0.80)";
+  advTex.addControl(rect);
+
+  const lbl = new BABYLON.GUI.TextBlock();
+  lbl.text     = text;
+  lbl.color    = "#8aaaff";
+  lbl.fontSize = 11;
+  lbl.fontFamily = "Segoe UI";
+  lbl.fontWeight = "700";
+  rect.addControl(lbl);
+
+  // Anchor to a dummy mesh at that 3D position
+  const anchor = BABYLON.MeshBuilder.CreateSphere("anc_"+text,{diameter:.001},scene);
+  anchor.position = pos3d;
+  anchor.isPickable = false;
+  rect.linkWithMesh(anchor);
+  rect.linkOffsetY = -14;
+}
+
+// ═══════════════════════════════════════════════════
+// ROBOTS
+// ═══════════════════════════════════════════════════
+const ROBOT_Y = CORR_H + ROOM_H + 0.38;
+const robots3d = {};   // rid → { root, light, trail }
+
+function ensureRobot(robot) {
+  if (robots3d[robot.id]) return;
+  const col = ROBOT_COLORS[robot.id % ROBOT_COLORS.length];
+
+  // PBR material with emissive glow
+  const mat = new BABYLON.PBRMaterial("rmat_"+robot.id, scene);
+  mat.albedoColor   = col;
+  mat.roughness     = 0.3;
+  mat.metallic      = 0.6;
+  mat.emissiveColor = col.scale(0.5);
+
+  // Body — cylinder
+  const body = BABYLON.MeshBuilder.CreateCylinder("rbody_"+robot.id, {
+    height:0.55, diameterTop:0.4, diameterBottom:0.34, tessellation:20
+  }, scene);
+  body.material = mat;
+  shadowGen.addShadowCaster(body);
+
+  // Head dome
+  const head = BABYLON.MeshBuilder.CreateSphere("rhead_"+robot.id, {
+    diameter:0.38, segments:10, arc:0.5
+  }, scene);
+  head.material = mat;
+  head.rotation.x = Math.PI;
+  shadowGen.addShadowCaster(head);
+
+  // Point light on each robot
+  const light = new BABYLON.PointLight("rlight_"+robot.id,
+    new BABYLON.Vector3(0, 1, 0), scene);
+  light.diffuse   = col;
+  light.specular  = col;
+  light.intensity = 0.6;
+  light.range     = 4;
+
+  // Wheel rings
+  const ringMat = new BABYLON.PBRMaterial("ring_"+robot.id, scene);
+  ringMat.albedoColor  = new BABYLON.Color3(0.15, 0.15, 0.2);
+  ringMat.metallic     = 0.8;
+  ringMat.roughness    = 0.3;
+  const ring = BABYLON.MeshBuilder.CreateTorus("rring_"+robot.id,
+    { diameter:0.44, thickness:0.06, tessellation:20 }, scene);
+  ring.material  = ringMat;
+  ring.rotation.x = Math.PI/2;
+  ring.position.y = -0.22;
+
+  // Name billboard (GUI)
+  const nameRect = new BABYLON.GUI.Rectangle("nr_"+robot.id);
+  nameRect.width   = "52px"; nameRect.height = "20px";
+  nameRect.cornerRadius = 4;
+  nameRect.color   = `rgba(${Math.round(col.r*255)},${Math.round(col.g*255)},${Math.round(col.b*255)},0.8)`;
+  nameRect.thickness = 1;
+  nameRect.background = "rgba(5,6,16,0.85)";
+  advTex.addControl(nameRect);
+  const nameLbl = new BABYLON.GUI.TextBlock();
+  nameLbl.text   = robot.name;
+  nameLbl.color  = "#ffffff";
+  nameLbl.fontSize = 10;
+  nameLbl.fontWeight = "700";
+  nameRect.addControl(nameLbl);
+
+  // Root node
+  const root = new BABYLON.TransformNode("rroot_"+robot.id, scene);
+  body.parent = root;
+  head.parent = root;
+  ring.parent = root;
+  body.position.y = 0.28;
+  head.position.y = 0.55;
+
+  nameRect.linkWithMesh(body);
+  nameRect.linkOffsetY = -36;
+
+  robots3d[robot.id] = { root, body, head, ring, light, nameRect, nameLbl };
+}
+
+function updateRobots(robots) {
+  const t = performance.now() * 0.001;
+  for (const r of robots) {
+    ensureRobot(r);
+    const rd  = robots3d[r.id];
+    const wp  = px2v(r.px, r.py);
+    const moving = r.status !== 'idle';
+
+    // Smooth position interpolation
+    const cur = rd.root.position;
+    const tx  = wp.x, tz = wp.z;
+    rd.root.position.x += (tx - cur.x) * 0.18;
+    rd.root.position.z += (tz - cur.z) * 0.18;
+    rd.root.position.y  = ROBOT_Y + (moving ? Math.sin(t*4 + r.id) * 0.04 : 0);
+
+    // Point light follows robot
+    rd.light.position.copyFrom(rd.root.position);
+    rd.light.position.y += 0.8;
+    rd.light.intensity   = moving ? 1.0 : 0.3;
+
+    // Spin wheels when moving
+    if (moving) rd.ring.rotation.x += 0.08;
+
+    // Head bobs
+    rd.head.position.y = 0.55 + (moving ? Math.sin(t*3 + r.id*1.3)*0.03 : 0);
+
+    // Rotate to face direction of travel
+    const dx = tx - cur.x, dz = tz - cur.z;
+    if (Math.abs(dx) + Math.abs(dz) > 0.01) {
+      rd.root.rotation.y = Math.atan2(dx, dz);
+    }
+
+    // Task badge on label
+    const taskTag = r.task_id ? ` T${r.task_id}` : '';
+    rd.nameLbl.text = r.name + taskTag;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// DATA POLLING
+// ═══════════════════════════════════════════════════
+async function poll() {
+  try {
+    const res   = await fetch('/api/state');
+    const state = await res.json();
+    console.log(state);
+    if (!mapBuilt && state.map) buildMap(state.map);
+    updateRobots(state.robots);
+    updateHUD(state);
+  } catch(e) {}
+}
+setInterval(poll, 100);
+poll();
+
+function updateHUD(state) {
+  document.getElementById('hs-t').textContent = state.total;
+  document.getElementById('hs-d').textContent = state.completed;
+  document.getElementById('hs-p').textContent = state.pending.length;
+
+  const badge = document.getElementById('hbadge');
+  const pbtn  = document.getElementById('pbtn');
+  if (state.paused) {
+    badge.textContent = 'PAUSED'; badge.className = 'badge badge-pause';
+    pbtn.textContent  = '▶ Resume';
+  } else {
+    badge.textContent = 'RUNNING'; badge.className = 'badge badge-run';
+    pbtn.textContent  = '⏸ Pause';
+  }
+
+  document.getElementById('rlist').innerHTML = state.robots.map(r => {
+    const col = ['#3498db','#9b59b6','#27ae60','#e67e22','#e74c3c','#1abc9c'][r.id%6];
+    const mv  = r.status !== 'idle';
+    const sc  = r.status === 'to_dropoff' ? 'dp' : mv ? 'mv' : '';
+    const sl  = r.status === 'idle' ? 'Idle'
+              : r.status === 'to_pickup' ? `Pickup → T${r.task_id}`
+              : `Dropoff → T${r.task_id}`;
+    return `<div class="rrow">
+      <div class="rdot" style="background:${col}"></div>
+      <div><div class="rname">${r.name}</div>
+           <div class="rst ${sc}">${sl}</div></div></div>`;
+  }).join('');
+
+  document.getElementById('loglist').innerHTML = state.log.map(l => {
+    const c = l.startsWith('✓') ? 'ld' : l.includes('←') ? 'la'
+            : l.startsWith('[NLP') ? 'ln' : l.includes('STAT') ? 'ls' : '';
+    return `<div class="ll ${c}">${l}</div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════
+// ACTIONS
+// ═══════════════════════════════════════════════════
+async function submitTask() {
+  const inp = document.getElementById('nlp-in');
+  const txt = inp.value.trim(); if (!txt) return;
+  const res = await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:txt})});
+  const d   = await res.json();
+  const fb  = document.getElementById('fb');
+  fb.textContent = d.msg; fb.className = d.ok ? 'fb-ok' : 'fb-err';
+  if (d.ok) inp.value = '';
+  setTimeout(()=>{ fb.textContent=''; fb.className=''; }, 4000);
+}
+async function quick(txt) {
+  const res = await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:txt})});
+  const d   = await res.json();
+  const fb  = document.getElementById('fb');
+  fb.textContent = d.msg; fb.className = d.ok ? 'fb-ok' : 'fb-err';
+  setTimeout(()=>{ fb.textContent=''; fb.className=''; }, 4000);
+}
+async function togglePause() { await fetch('/api/pause',{method:'POST'}); }
+
+// ═══════════════════════════════════════════════════
+// RENDER LOOP
+// ═══════════════════════════════════════════════════
+engine.runRenderLoop(() => scene.render());
+window.addEventListener('resize', () => engine.resize());
+</script>
+</body>
+</html>
